@@ -60,7 +60,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	paths := flags.Args()
 	if len(paths) == 0 {
-		paths = []string{"."}
+		paths = []string{
+			".",
+		}
 	}
 
 	findings := make([]finding, 0)
@@ -108,14 +110,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 			count := signature.Params.NumFields()
 			if count >= *minimum {
 				var params bytes.Buffer
-				if err := format.Node(&params, token.NewFileSet(), &ast.FuncType{Params: signature.Params}); err != nil {
+				if err := format.Node(&params, token.NewFileSet(), &ast.FuncType{
+					Params: signature.Params,
+				}); err != nil {
 					reportError(fmt.Errorf("%s: format parameters for %s: %w", path, name, err))
 					return true
 				}
 				pos := fset.PositionFor(signature.Pos(), false)
 				findings = append(findings, finding{
-					Path: displayPath, Line: pos.Line, Column: pos.Column,
-					Name: name, Params: strings.TrimPrefix(params.String(), "func"), ParameterCount: count,
+					Path:           displayPath,
+					Line:           pos.Line,
+					Column:         pos.Column,
+					Name:           name,
+					Params:         strings.TrimPrefix(params.String(), "func"),
+					ParameterCount: count,
 				})
 			}
 			return true
@@ -263,13 +271,24 @@ func writeFindings(out io.Writer, findings []finding, depth int, output string) 
 		return encoder.Encode(findings)
 	case "csv":
 		writer := csv.NewWriter(out)
-		if err := writer.Write([]string{"path", "line", "column", "name", "params", "parameter_count"}); err != nil {
+		if err := writer.Write([]string{
+			"path",
+			"line",
+			"column",
+			"name",
+			"params",
+			"parameter_count",
+		}); err != nil {
 			return err
 		}
 		for _, item := range findings {
 			if err := writer.Write([]string{
-				item.Path, strconv.Itoa(item.Line), strconv.Itoa(item.Column),
-				item.Name, item.Params, strconv.Itoa(item.ParameterCount),
+				item.Path,
+				strconv.Itoa(item.Line),
+				strconv.Itoa(item.Column),
+				item.Name,
+				item.Params,
+				strconv.Itoa(item.ParameterCount),
 			}); err != nil {
 				return err
 			}

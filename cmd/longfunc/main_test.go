@@ -90,7 +90,10 @@ func TestCLIOutputFormats(t *testing.T) {
 			t.Fatalf("CSV records = %#v, want %#v", rows, want)
 		}
 	})
-	for _, format := range []string{"json", "csv"} {
+	for _, format := range []string{
+		"json",
+		"csv",
+	} {
 		t.Run(format+" empty results", func(t *testing.T) {
 			out, stderr := run(t, 0, "-output", format, "empty.go")
 			want := "[]\n"
@@ -136,7 +139,11 @@ func TestCLIOutputFormats(t *testing.T) {
 			t.Fatalf("stdout = %q, stderr = %q", out, stderr)
 		}
 	})
-	for _, format := range []string{"text", "json", "csv"} {
+	for _, format := range []string{
+		"text",
+		"json",
+		"csv",
+	} {
 		t.Run(format+" output failure", func(t *testing.T) {
 			full, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
 			if err != nil {
