@@ -8,9 +8,9 @@ Small, focused [Go tool](https://go.dev/doc/modules/managing-dependencies#tool) 
 |------|---------|
 | [`longcond`](cmd/longcond) | Flags conditions with too many logical terms |
 | [`longfunc`](cmd/longfunc) | Flags functions with too many parameters |
-| [`structfmt`](cmd/structfmt) | Expands braced sequences, then applies gofmt |
+| [`structfmt`](cmd/structfmt) | Formats Go literals, struct fields and statement blocks |
 
-All tools share the same philosophy: parse only, never load type information, and skip hidden directories, `vendor`, and `testdata`.
+All tools parse Go syntax without loading type information. `longcond` and `longfunc` walk directories and skip hidden directories, `vendor`, and `testdata`. `structfmt` takes file paths.
 
 ## Requirements
 
@@ -23,7 +23,7 @@ Add the tools you need to your project as tool dependencies:
 ```sh
 go get -tool github.com/woxQAQ/tools/cmd/longcond@latest
 go get -tool github.com/woxQAQ/tools/cmd/longfunc@latest
-go get -tool github.com/woxQAQ/tools/cmd/structfmt@latest
+go get -tool github.com/woxQAQ/go-tools/cmd/structfmt@latest
 ```
 
 Then run them from your module root:
@@ -31,7 +31,7 @@ Then run them from your module root:
 ```sh
 go tool longcond .
 go tool longfunc .
-go tool structfmt -w .
+go tool structfmt -w main.go
 ```
 
 > [!TIP]
@@ -76,12 +76,12 @@ Text output is grouped by directory prefix (`-group-depth` controls the depth); 
 
 ### structfmt
 
-Expands the contents of braced sequences and hands the result to gofmt:
+Applies layout rules to Go source, then runs gofmt.
 
-- Struct and map literals: one keyed entry per line, trailing comma added.
-- Array/slice literals (explicit types only, indexed elements supported): one element per line.
-- Struct type declarations: one field per line, tags and embedded fields preserved. Grouped declarations like `X, Y int` are kept by default; `-split-fields` expands them.
-- Function declarations, function literals, and control-flow blocks: one statement per line.
+- Struct and map literals use one keyed entry per line, with a trailing comma.
+- Flat array and slice literals with explicit types use one line when the literal and its indentation fit within 100 columns. Long arrays of numeric literals pack several values per line. Other long arrays, indexed arrays, and arrays containing nested composite or function literals use one element per line.
+- Struct types use one field declaration per line. `-split-fields` also splits grouped declarations such as `X, Y int`, preserving tags.
+- Function bodies and control-flow blocks use one statement per line.
 
 ```sh
 # Print formatted result to stdout
@@ -92,4 +92,4 @@ go tool structfmt -split-fields -w main.go
 ```
 
 > [!NOTE]
-> Comments, strings, and expression contents are preserved. Empty blocks and literals with positional entries (including elided-type slice literals) fall back to standard gofmt layout. Run structfmt *before* `gofumpt`/`golangci-lint fmt` so the final pass normalizes imports and formatting.
+> Array reflow keeps comments and blank lines. Empty constructs and positional literals without an explicit array or slice type use standard gofmt layout. Run structfmt before `gofumpt` or `golangci-lint fmt` to apply their additional formatting rules.

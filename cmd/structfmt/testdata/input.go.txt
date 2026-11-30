@@ -6,6 +6,19 @@ type Numbers map[int]string
 
 var _ = Point{X: 1, /* preserve */ Y: 2}
 var _ = []Point{{X: 3, Y: 4}}
+var _ = []int{1,2,3,4}
+var _ = []int{
+	5,
+	6,
+}
+var _ = []int{
+	7, // keep the line comment
+	8,
+
+	9,
+}
+var _ = []int{100000000001,100000000002,100000000003,100000000004,100000000005,100000000006,100000000007,100000000008}
+var _ = []string{"first non-numeric slice element", "second non-numeric slice element", "third non-numeric slice element"}
 var _ = [2]int{15, 16}
 var _ = [...]string{"array", "literal"}
 var _ = []int{17, /* element comment */ 18 /* final element */}
