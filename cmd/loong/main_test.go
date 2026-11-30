@@ -12,48 +12,61 @@ import (
 	"testing"
 )
 
-func TestCLIOutputFormats(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "detector")
+type cliFixture struct {
+	binary string
+	root   string
+}
+
+func buildCLI(t *testing.T) cliFixture {
+	t.Helper()
+	binary := filepath.Join(t.TempDir(), "loong")
 	build := exec.Command("go", "build", "-o", binary, ".")
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
 	}
-	root := t.TempDir()
+	return cliFixture{binary: binary, root: t.TempDir()}
+}
+
+func (cli cliFixture) run(t *testing.T, wantCode int, args ...string) (string, string) {
+	t.Helper()
+	cmd := exec.Command(cli.binary, args...)
+	cmd.Dir = cli.root
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	code := 0
+	if err != nil {
+		exit, ok := err.(*exec.ExitError)
+		if !ok {
+			t.Fatal(err)
+		}
+		code = exit.ExitCode()
+	}
+	if code != wantCode {
+		t.Fatalf("args %v: exit = %d, want %d; stderr: %s", args, code, wantCode, &stderr)
+	}
+	return stdout.String(), stderr.String()
+}
+
+func TestCLIOutputFormats(t *testing.T) {
+	cli := buildCLI(t)
 	files := map[string]string{
 		"a,quoted.go": "package sample\nfunc First(a, b, c, d int, rest ...string) {}\n",
-		"z.go":        "package sample\ntype Service struct{}\nfunc (*Service) Update(a, b, c, d, e int) {}\nvar callback = func(a, b, c, d, e int) {}\n",
+		"z.go":        "package sample\ntype Service struct{}\nfunc (*Service) Update(a, b, c, d, e int) {}\nvar callback = func(a, b, c, d, e bool) {\n\tif a || b || c || d || e {}\n}\n",
 		"empty.go":    "package sample\nfunc Small(a int) {}\n",
 		"broken.go":   "package sample\nfunc Broken(\n",
 	}
 	for name, source := range files {
-		if err := os.WriteFile(filepath.Join(root, name), []byte(source), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(cli.root, name), []byte(source), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	run := func(t *testing.T, wantCode int, args ...string) (string, string) {
-		t.Helper()
-		cmd := exec.Command(binary, args...)
-		cmd.Dir = root
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &stdout, &stderr
-		err := cmd.Run()
-		code := 0
-		if err != nil {
-			exit, ok := err.(*exec.ExitError)
-			if !ok {
-				t.Fatal(err)
-			}
-			code = exit.ExitCode()
-		}
-		if code != wantCode {
-			t.Fatalf("exit = %d, want %d; stderr: %s", code, wantCode, &stderr)
-		}
-		return stdout.String(), stderr.String()
-	}
+	run := cli.run
 	wantJSON := `[
-		{"path":"a,quoted.go","line":2,"column":1,"name":"First","params":"(a, b, c, d int, rest ...string)","parameter_count":5},
-		{"path":"z.go","line":3,"column":1,"name":"(*Service).Update","params":"(a, b, c, d, e int)","parameter_count":5},
-		{"path":"z.go","line":4,"column":16,"name":"<anonymous>","params":"(a, b, c, d, e int)","parameter_count":5}
+		{"path":"a,quoted.go","line":2,"column":1,"kind":"parameters","count":5,"max":4,"name":"First","params":"(a, b, c, d int, rest ...string)"},
+		{"path":"z.go","line":3,"column":1,"kind":"parameters","count":5,"max":4,"name":"(*Service).Update","params":"(a, b, c, d, e int)"},
+		{"path":"z.go","line":4,"column":16,"kind":"parameters","count":5,"max":4,"name":"<anonymous>","params":"(a, b, c, d, e bool)"},
+		{"path":"z.go","line":5,"column":5,"kind":"condition","count":5,"max":4}
 	]`
 	t.Run("json sorted flat records", func(t *testing.T) {
 		out, stderr := run(t, 1, "-output", "json", "-group-depth", "3", "z.go", "a,quoted.go", "z.go")
@@ -81,10 +94,11 @@ func TestCLIOutputFormats(t *testing.T) {
 			t.Fatalf("invalid CSV: %v\n%s", err, out)
 		}
 		want := [][]string{
-			{"path", "line", "column", "name", "params", "parameter_count"},
-			{"a,quoted.go", "2", "1", "First", "(a, b, c, d int, rest ...string)", "5"},
-			{"z.go", "3", "1", "(*Service).Update", "(a, b, c, d, e int)", "5"},
-			{"z.go", "4", "16", "<anonymous>", "(a, b, c, d, e int)", "5"},
+			{"path", "line", "column", "kind", "count", "max", "name", "params"},
+			{"a,quoted.go", "2", "1", "parameters", "5", "4", "First", "(a, b, c, d int, rest ...string)"},
+			{"z.go", "3", "1", "parameters", "5", "4", "(*Service).Update", "(a, b, c, d, e int)"},
+			{"z.go", "4", "16", "parameters", "5", "4", "<anonymous>", "(a, b, c, d, e bool)"},
+			{"z.go", "5", "5", "condition", "5", "4", "", ""},
 		}
 		if !reflect.DeepEqual(rows, want) {
 			t.Fatalf("CSV records = %#v, want %#v", rows, want)
@@ -98,7 +112,7 @@ func TestCLIOutputFormats(t *testing.T) {
 			out, stderr := run(t, 0, "-output", format, "empty.go")
 			want := "[]\n"
 			if format == "csv" {
-				want = "path,line,column,name,params,parameter_count\n"
+				want = "path,line,column,kind,count,max,name,params\n"
 			}
 			if out != want || stderr != "" {
 				t.Fatalf("stdout = %q, stderr = %q; want %q and empty stderr", out, stderr, want)
@@ -124,7 +138,7 @@ func TestCLIOutputFormats(t *testing.T) {
 	}
 	t.Run("text remains default", func(t *testing.T) {
 		out, stderr := run(t, 1, "a,quoted.go")
-		want := ". (1 个函数)\n  a,quoted.go:2:1: First(a, b, c, d int, rest ...string)\n"
+		want := ". (1 finding)\n  a,quoted.go:2:1: First(a, b, c, d int, rest ...string) has 5 parameters (max 4)\n"
 		if out != want || stderr != "" {
 			t.Fatalf("stdout = %q, stderr = %q; want %q and empty stderr", out, stderr, want)
 		}
@@ -150,14 +164,14 @@ func TestCLIOutputFormats(t *testing.T) {
 				t.Skip("/dev/full unavailable")
 			}
 			defer full.Close()
-			cmd := exec.Command(binary, "-output", format, "a,quoted.go")
-			cmd.Dir = root
+			cmd := exec.Command(cli.binary, "-output", format, "a,quoted.go")
+			cmd.Dir = cli.root
 			cmd.Stdout = full
 			var stderr bytes.Buffer
 			cmd.Stderr = &stderr
 			err = cmd.Run()
 			exit, ok := err.(*exec.ExitError)
-			if !ok || exit.ExitCode() != 2 || !strings.Contains(stderr.String(), "写入输出失败") {
+			if !ok || exit.ExitCode() != 2 || !strings.Contains(stderr.String(), "write output") {
 				t.Fatalf("expected output error and exit 2; got %v, stderr: %s", err, &stderr)
 			}
 		})

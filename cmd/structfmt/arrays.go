@@ -73,11 +73,12 @@ func (layout *layout) formatArray(array *ast.CompositeLit) {
 	lineStart := layout.lineStart(array.Lbrace)
 	indent := 0
 	for _, ch := range layout.source[lineStart:opening] {
-		if ch == '\t' {
+		switch ch {
+		case '\t':
 			indent += tabWidth - indent%tabWidth
-		} else if ch == ' ' {
+		case ' ':
 			indent++
-		} else {
+		default:
 			break
 		}
 	}

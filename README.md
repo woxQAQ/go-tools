@@ -6,11 +6,10 @@ Small, focused [Go tool](https://go.dev/doc/modules/managing-dependencies#tool) 
 
 | Tool | Purpose |
 |------|---------|
-| [`longcond`](cmd/longcond) | Flags conditions with too many logical terms |
-| [`longfunc`](cmd/longfunc) | Flags functions with too many parameters |
+| [`loong`](cmd/loong) | Flags conditions with too many logical terms and functions with too many parameters |
 | [`structfmt`](cmd/structfmt) | Formats Go literals, struct fields and statement blocks |
 
-All tools parse Go syntax without loading type information. `longcond` and `longfunc` walk directories and skip hidden directories, `vendor`, and `testdata`. `structfmt` takes file paths.
+All tools parse Go syntax without loading type information. `loong` walks directories and skips nested hidden directories, `vendor`, `testdata`, and generated Go files. `structfmt` takes file paths.
 
 ## Requirements
 
@@ -21,16 +20,14 @@ All tools parse Go syntax without loading type information. `longcond` and `long
 Add the tools you need to your project as tool dependencies:
 
 ```sh
-go get -tool github.com/woxQAQ/tools/cmd/longcond@latest
-go get -tool github.com/woxQAQ/tools/cmd/longfunc@latest
+go get -tool github.com/woxQAQ/go-tools/cmd/loong@latest
 go get -tool github.com/woxQAQ/go-tools/cmd/structfmt@latest
 ```
 
 Then run them from your module root:
 
 ```sh
-go tool longcond .
-go tool longfunc .
+go tool loong .
 go tool structfmt -w main.go
 ```
 
@@ -39,40 +36,27 @@ go tool structfmt -w main.go
 
 ## Usage
 
-### longcond
+### loong
 
-Reports `if`, `for`, and unlabeled `switch` case conditions that exceed a term limit. Every operand joined by `&&` or `||` counts as one term; parentheses, negation, and line breaks don't affect the count.
+Runs both checks on each file. By default, it scans the current directory.
 
-```sh
-# Report conditions with more than 4 terms (default)
-go tool longcond .
-
-# Allow up to 6 terms
-go tool longcond -max 6 ./internal/...
-```
-
-```
-pool.go:42:13: condition has 6 terms (max 4)
-```
-
-Exit codes: `0` pass, `1` long conditions found, `2` usage or scan error.
-
-### longfunc
-
-Reports functions and function literals whose parameter count meets or exceeds a threshold. Supports text (grouped by path prefix), JSON, and CSV output, plus repeatable `-ignore` patterns.
+- `-max-terms` defaults to 4. It limits the number of logical terms in `if`, `for`, and tagless `switch` case conditions. Operands joined by `&&` or `||` count separately. Parentheses, negation, and line breaks leave the count unchanged.
+- `-max-params` defaults to 4. It limits the number of parameters in function and method declarations and function literals. Grouped names count individually and a variadic parameter counts once.
 
 ```sh
-# Text output, functions with 5+ parameters (default)
-go tool longfunc .
+# Check files or directories with the default limits
+go tool loong .
 
-# Flat JSON records
-go tool longfunc -output json .
+# Allow up to 6 logical terms and 7 parameters
+go tool loong -max-terms 6 -max-params 7 ./internal
 
-# CSV with a lower threshold, ignoring generated code
-go tool longfunc -min 3 -output csv -ignore "*.pb.go" -ignore gen .
+# Emit flat JSON records and ignore matching files or directories
+go tool loong -output json -ignore '*.pb.go' -ignore gen .
 ```
 
-Text output is grouped by directory prefix (`-group-depth` controls the depth); JSON and CSV emit flat records sorted by path, line, and column.
+Text output groups findings by path prefix. Set `-group-depth 0` for flat text. JSON and CSV always sort records by path, line, and column. Each record carries `kind` (`condition` or `parameters`), `count`, and `max`. Parameter findings also carry `name` and `params`.
+
+The command exits with `0` when there are no findings, `1` when checks report findings, and `2` for usage, scan, or output errors.
 
 ### structfmt
 
