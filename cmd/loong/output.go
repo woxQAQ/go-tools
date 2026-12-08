@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"path/filepath"
 	"sort"
 	"strconv"
-	"strings"
+
+	"github.com/woxQAQ/go-tools/internal/check"
 )
 
 type findingKind string
@@ -19,9 +19,7 @@ const (
 )
 
 type finding struct {
-	Path   string      `json:"path"`
-	Line   int         `json:"line"`
-	Column int         `json:"column"`
+	check.Location
 	Kind   findingKind `json:"kind"`
 	Count  int         `json:"count"`
 	Max    int         `json:"max"`
@@ -31,13 +29,7 @@ type finding struct {
 
 func writeFindings(out io.Writer, findings []finding, depth int, output string) error {
 	sort.SliceStable(findings, func(i, j int) bool {
-		if findings[i].Path != findings[j].Path {
-			return findings[i].Path < findings[j].Path
-		}
-		if findings[i].Line != findings[j].Line {
-			return findings[i].Line < findings[j].Line
-		}
-		return findings[i].Column < findings[j].Column
+		return findings[i].Before(findings[j].Location)
 	})
 	switch output {
 	case "json":
@@ -66,54 +58,12 @@ func writeFindings(out io.Writer, findings []finding, depth int, output string) 
 		writer.Flush()
 		return writer.Error()
 	default:
-		return writeTextFindings(out, findings, depth)
-	}
-}
-
-func writeTextFindings(out io.Writer, findings []finding, depth int) error {
-	groups := make(map[string][]finding)
-	for _, item := range findings {
-		prefix := ""
-		if depth > 0 {
-			dir := filepath.ToSlash(filepath.Dir(item.Path))
-			parts := strings.Split(dir, "/")
-			if len(parts) > depth {
-				parts = parts[:depth]
-			}
-			prefix = strings.Join(parts, "/")
+		items := make([]check.TextFinding, len(findings))
+		for i, item := range findings {
+			items[i] = check.TextFinding{Location: item.Location, Message: item.message()}
 		}
-		groups[prefix] = append(groups[prefix], item)
+		return check.WriteText(out, items, depth)
 	}
-	prefixes := make([]string, 0, len(groups))
-	for prefix := range groups {
-		prefixes = append(prefixes, prefix)
-	}
-	sort.Strings(prefixes)
-	for index, prefix := range prefixes {
-		items := groups[prefix]
-		indent := ""
-		if depth > 0 {
-			if index > 0 {
-				if _, err := fmt.Fprintln(out); err != nil {
-					return err
-				}
-			}
-			label := "findings"
-			if len(items) == 1 {
-				label = "finding"
-			}
-			if _, err := fmt.Fprintf(out, "%s (%d %s)\n", prefix, len(items), label); err != nil {
-				return err
-			}
-			indent = "  "
-		}
-		for _, item := range items {
-			if _, err := fmt.Fprintf(out, "%s%s:%d:%d: %s\n", indent, item.Path, item.Line, item.Column, item.message()); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 func (item finding) message() string {

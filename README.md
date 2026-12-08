@@ -6,10 +6,11 @@ Small, focused [Go tool](https://go.dev/doc/modules/managing-dependencies#tool) 
 
 | Tool | Purpose |
 |------|---------|
+| [`funclen`](cmd/funclen) | Flags functions and methods that exceed a physical line limit |
 | [`loong`](cmd/loong) | Flags conditions with too many logical terms and functions with too many parameters |
 | [`structfmt`](cmd/structfmt) | Formats Go literals, struct fields and statement blocks |
 
-All tools parse Go syntax without loading type information. `loong` walks directories and skips nested hidden directories, `vendor`, `testdata`, and generated Go files. `structfmt` takes file paths.
+All tools parse Go syntax without loading type information. `funclen` and `loong` walk directories and skip nested hidden directories, `vendor`, `testdata`, and generated Go files. `structfmt` takes file paths.
 
 ## Requirements
 
@@ -20,6 +21,7 @@ All tools parse Go syntax without loading type information. `loong` walks direct
 Add the tools you need to your project as tool dependencies:
 
 ```sh
+go get -tool github.com/woxQAQ/go-tools/cmd/funclen@latest
 go get -tool github.com/woxQAQ/go-tools/cmd/loong@latest
 go get -tool github.com/woxQAQ/go-tools/cmd/structfmt@latest
 ```
@@ -27,6 +29,7 @@ go get -tool github.com/woxQAQ/go-tools/cmd/structfmt@latest
 Then run them from your module root:
 
 ```sh
+go tool funclen .
 go tool loong .
 go tool structfmt -w main.go
 ```
@@ -35,6 +38,27 @@ go tool structfmt -w main.go
 > Wire the commands into a [`justfile`](https://github.com/casey/just) or Makefile target so `just check` and `just fmt` stay one keystroke away.
 
 ## Usage
+
+### funclen
+
+Checks named functions and methods (`FuncDecl` with a body) against a physical line limit. By default, it scans the current directory.
+
+- `-max-lines` defaults to 80. It counts physical lines from the `func` declaration through its closing `}`, including blank lines and comments inside the function (doc comments above `func` are excluded). Anonymous function literals and bodyless declarations are not checked.
+
+```sh
+# Check files or directories with the default 80-line limit
+go tool funclen .
+
+# Allow up to 100 lines and skip test files
+go tool funclen -max-lines 100 -ignore '*_test.go' ./internal
+
+# Emit flat JSON records
+go tool funclen -output json .
+```
+
+Text output groups findings by path prefix. Set `-group-depth 0` for flat text. JSON and CSV always sort records by path, line, and column. Each record carries `path`, `line`, `column`, `end_line`, `name`, `lines`, and `max`.
+
+The command exits with `0` when there are no findings, `1` when checks report findings, and `2` for usage, scan, or output errors.
 
 ### loong
 

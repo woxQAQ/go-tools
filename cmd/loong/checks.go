@@ -8,6 +8,8 @@ import (
 	"go/parser"
 	"go/token"
 	"strings"
+
+	"github.com/woxQAQ/go-tools/internal/check"
 )
 
 type limits struct {
@@ -73,11 +75,7 @@ func checkFile(path, displayPath string, limits limits, reportError func(error))
 				}
 			}
 		case *ast.FuncDecl:
-			name := node.Name.Name
-			if node.Recv != nil && len(node.Recv.List) > 0 {
-				name = "(" + receiverName(node.Recv.List[0].Type) + ")." + name
-			}
-			checkParams(name, node.Type)
+			checkParams(check.FuncName(node), node.Type)
 		case *ast.FuncLit:
 			checkParams("<anonymous>", node.Type)
 		}
@@ -97,20 +95,4 @@ func logicalTerms(expr ast.Expr) int {
 		}
 	}
 	return 1
-}
-
-// Generic receivers display only the type name to keep method names concise.
-func receiverName(expr ast.Expr) string {
-	switch expr := expr.(type) {
-	case *ast.Ident:
-		return expr.Name
-	case *ast.StarExpr:
-		return "*" + receiverName(expr.X)
-	case *ast.IndexExpr:
-		return receiverName(expr.X)
-	case *ast.IndexListExpr:
-		return receiverName(expr.X)
-	default:
-		return "?"
-	}
 }

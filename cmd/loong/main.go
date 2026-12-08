@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/woxQAQ/go-tools/internal/check"
 )
 
 func main() {
@@ -20,8 +22,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags.IntVar(&limits.params, "max-params", 4, "maximum parameters per function")
 	depth := flags.Int("group-depth", 1, "path prefix depth for text output (0 for flat output)")
 	output := flags.String("output", "text", "output format: text, json, or csv")
-	var ignored ignoreRules
-	flags.Func("ignore", "ignore a path or glob relative to the working directory (repeatable)", ignored.add)
+	var ignored check.IgnoreRules
+	flags.Func("ignore", "ignore a path or glob relative to the working directory (repeatable)", ignored.Add)
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: loong [flags] [FILE_OR_DIR ...]")
 		flags.PrintDefaults()
@@ -58,7 +60,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "loong: %v\n", err)
 		failed = true
 	}
-	findings := scanPaths(paths, ignored, limits, reportError)
+	findings := make([]finding, 0)
+	check.Walk(paths, ignored, func(path, displayPath string) {
+		findings = append(findings, checkFile(path, displayPath, limits, reportError)...)
+	}, reportError)
 	if err := writeFindings(stdout, findings, *depth, *output); err != nil {
 		reportError(fmt.Errorf("write output: %w", err))
 	}
